@@ -1,0 +1,20 @@
+name: Application Tests
+description: >-
+  The whole pytest suite (unit and integration) minus ci/test-exceptions.txt;
+  a skipped test fails.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      with:
+        python-version: "3.11"
+        cache: pip
+
+    - name: Install dependencies
+      shell: bash
+      run: pip install -r requirements.txt
+
+    - name: pytest
+      shell: bash
+      run: ci/pytest
