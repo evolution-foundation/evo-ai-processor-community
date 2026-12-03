@@ -66,9 +66,6 @@ def setup_otel():
         provider.add_span_processor(BatchSpanProcessor(exporter))
         trace.set_tracer_provider(provider)
 
-        # Get the global tracer
-        tracer = trace.get_tracer(service_name)
-
         logger.info(
             f"OpenTelemetry initialized successfully for Tempo: service={service_name}, "
             f"endpoint={otlp_endpoint}, protocol={otlp_protocol}"

@@ -89,11 +89,6 @@ class ConfigurationResponse(BaseModel):
     success: bool
 
 
-class DisconnectResponse(BaseModel):
-    """Response model for disconnect."""
-    success: bool
-
-
 # Dependency to get Google Sheets service
 @binds_oauth_caller
 async def get_google_sheets_service(

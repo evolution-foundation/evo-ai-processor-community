@@ -277,7 +277,7 @@ class HttpClient:
                 error_body = response.text
                 if error_body:
                     error_message = f"{error_message}. Response: {error_body}"
-            except:
+            except Exception:
                 pass
             
             raise HttpError(

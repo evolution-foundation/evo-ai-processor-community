@@ -318,7 +318,7 @@ async def websocket_chat(
         logger.error(f"WebSocket error: {str(e)}")
         try:
             await websocket.close(code=status.WS_1011_INTERNAL_ERROR)
-        except:
+        except Exception:
             pass
 
 
@@ -366,7 +366,7 @@ async def websocket_live_chat(
             logger.error(f"❌ JSON decode error in auth data: {e}")
             try:
                 await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
-            except:
+            except Exception:
                 pass  # Already disconnected
             return
         except Exception as e:
@@ -374,7 +374,7 @@ async def websocket_live_chat(
             logger.error(f"Error type: {type(e)}")
             try:
                 await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
-            except:
+            except Exception:
                 pass  # Already disconnected
             return
 
@@ -400,7 +400,7 @@ async def websocket_live_chat(
             )
             try:
                 await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
-            except:
+            except Exception:
                 pass  # Already disconnected
             return
 
@@ -414,7 +414,7 @@ async def websocket_live_chat(
                 logger.error(f"❌ Agent {agent_id} not found in database")
                 try:
                     await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
-                except:
+                except Exception:
                     pass  # Already disconnected
                 return
 
@@ -431,7 +431,7 @@ async def websocket_live_chat(
             logger.error(f"❌ Error querying agent: {e}")
             try:
                 await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
-            except:
+            except Exception:
                 pass  # Already disconnected
             return
 
@@ -548,7 +548,7 @@ async def websocket_live_chat(
             logger.error("Neither JWT nor API key authentication succeeded")
             try:
                 await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
-            except:
+            except Exception:
                 pass  # Already disconnected
             return
 
@@ -563,7 +563,7 @@ async def websocket_live_chat(
             )
             try:
                 await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
-            except:
+            except Exception:
                 pass  # Already disconnected
             return
 

@@ -91,11 +91,6 @@ class ConfigurationResponse(BaseModel):
     success: bool
 
 
-class DisconnectResponse(BaseModel):
-    """Response model for disconnect."""
-    success: bool
-
-
 class AvailabilityRequest(BaseModel):
     """Request model for availability check."""
     calendarId: str
@@ -107,12 +102,6 @@ class AvailabilitySlot(BaseModel):
     """Availability slot model."""
     start: str
     end: str
-
-
-class AvailabilityResponse(BaseModel):
-    """Response model for availability check."""
-    available: bool
-    slots: Optional[List[AvailabilitySlot]] = None
 
 
 class EventAttendee(BaseModel):
@@ -130,13 +119,6 @@ class CreateEventRequest(BaseModel):
     end: str = Field(..., description="ISO format datetime")
     attendees: Optional[List[EventAttendee]] = None
     meetLink: Optional[bool] = False
-
-
-class CreateEventResponse(BaseModel):
-    """Response model for event creation."""
-    success: bool
-    eventId: Optional[str] = None
-    meetLink: Optional[str] = None
 
 
 # Dependency to get Google Calendar service

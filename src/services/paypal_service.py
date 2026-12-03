@@ -370,7 +370,6 @@ class PayPalService(MCPOAuthService):
 
         # PayPal doesn't require scopes parameter - will use app default scopes
         # Don't send scope parameter in authorization URL
-        scopes = []
 
         # Generate PKCE challenge (RFC 7636) - fast operation
         code_verifier, code_challenge = self._generate_pkce_challenge()
