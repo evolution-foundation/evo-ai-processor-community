@@ -237,7 +237,6 @@ async def mcp_context(
                 )
             
             # Log all headers being sent (masked)
-            header_info = {}
             logger.error(
                 f"Headers sent to MCP server: {sorted(_loggable_headers(headers))}"
             )

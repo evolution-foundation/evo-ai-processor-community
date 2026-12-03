@@ -358,7 +358,6 @@ class WorkflowAgent(BaseAgent):
             session_id = state.get("session_id", "")
             conversation_history = state.get("conversation_history", [])
 
-            label = node_data.get("label", "message_node")
 
             new_event = Event(
                 author=f"workflow-node:{node_id}",
@@ -396,7 +395,6 @@ class WorkflowAgent(BaseAgent):
             elif delay_unit == "hours":
                 delay_seconds = delay_value * 3600
 
-            label = node_data.get("label", "delay_node")
             print(f"\n⏱️ DELAY-NODE: {delay_value} {delay_unit} - {delay_description}")
 
             content = state.get("content", [])

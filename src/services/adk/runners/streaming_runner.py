@@ -223,7 +223,6 @@ class StreamingRunner:
                                         response_data = response.json()
                                     
                                     memory_results = response_data.get("memories", [])
-                                    total = response_data.get("total", 0)
                                     
                                     if memory_results:
                                         logger.info(f"Preloaded {len(memory_results)} memory summaries for agent {agent_id}")
@@ -240,7 +239,6 @@ class StreamingRunner:
                                         
                                         for idx, memory in enumerate(memory_results, 1):
                                             memory_content = memory.get("content", "")
-                                            memory_metadata = memory.get("metadata", {})
                                             memory_timestamp = memory.get("timestamp")
                                             
                                             if memory_content:
@@ -312,7 +310,6 @@ class StreamingRunner:
                                     response_data = response.json()
                                 
                                 knowledge_results = response_data.get("results", [])
-                                total = response_data.get("total", 0)
                                 
                                 if knowledge_results:
                                     logger.info(f"Preloaded {len(knowledge_results)} knowledge entries for agent {agent_id}")
