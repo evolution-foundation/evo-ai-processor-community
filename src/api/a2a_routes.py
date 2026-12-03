@@ -865,12 +865,9 @@ async def handle_message_send(
     # Extract message from params
     message = params.get("message")
     if not message:
-        return error_response(
-            request=request,
-            code=map_status_to_error_code(status.HTTP_400_BAD_REQUEST),
-            message="Invalid params",
+        return JSONResponse(
             status_code=status.HTTP_400_BAD_REQUEST,
-            details={
+            content={
                 "jsonrpc": "2.0",
                 "id": request_id,
                 "error": {
@@ -878,7 +875,7 @@ async def handle_message_send(
                     "message": "Invalid params",
                     "data": {"missing": "message"},
                 },
-            }
+            },
         )
 
     # Extract configuration from params (A2A spec: configuration is optional)
@@ -905,12 +902,9 @@ async def handle_message_send(
 
         # Validate push notification config according to A2A spec (support both url and webhookUrl)
         if not webhook_url:
-            return error_response(
-                request=request,
-                code=map_status_to_error_code(status.HTTP_400_BAD_REQUEST),
-                message="Invalid params",
+            return JSONResponse(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                details={
+                content={
                     "jsonrpc": "2.0",
                     "id": request_id,
                     "error": {
@@ -920,17 +914,14 @@ async def handle_message_send(
                             "missing": "pushNotificationConfig.url or pushNotificationConfig.webhookUrl"
                         },
                     },
-                }
+                },
             )
 
         # Validate HTTPS requirement (A2A spec: prevents SSRF attacks)
         if not webhook_url.startswith("https://"):
-            return error_response(
-                request=request,
-                code=map_status_to_error_code(status.HTTP_400_BAD_REQUEST),
-                message="Invalid params",
+            return JSONResponse(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                details={
+                content={
                     "jsonrpc": "2.0",
                     "id": request_id,
                     "error": {
@@ -940,25 +931,22 @@ async def handle_message_send(
                             "error": "pushNotificationConfig.url MUST use HTTPS for security"
                         },
                     },
-                }
+                },
             )
 
         # Validate that agent supports push notifications
         agent = await get_agent(db, agent_id)
         if not agent:
-            return error_response(
-                request=request,
-                code=map_status_to_error_code(status.HTTP_404_NOT_FOUND),
-                message="Agent not found",
+            return JSONResponse(
                 status_code=status.HTTP_404_NOT_FOUND,
-                details={
+                content={
                     "jsonrpc": "2.0",
                     "id": request_id,
                     "error": {
                         "code": -32001,
                         "message": "Agent not found",
                     },
-                }
+                },
             )
 
         # Check agent capabilities for push notification support
@@ -971,12 +959,9 @@ async def handle_message_send(
 
     # Allow empty text if we have files
     if not text and not files:
-        return error_response(
-            request=request,
-            code=map_status_to_error_code(status.HTTP_400_BAD_REQUEST),
-            message="Invalid params",
+        return JSONResponse(
             status_code=status.HTTP_400_BAD_REQUEST,
-            details={
+            content={
                 "jsonrpc": "2.0",
                 "id": request_id,
                 "error": {
@@ -984,7 +969,7 @@ async def handle_message_send(
                     "message": "Invalid params",
                     "data": {"missing": "text content or files in message parts"},
                 },
-            }
+            },
         )
 
     # Use default text if only files provided
@@ -1116,14 +1101,11 @@ async def handle_message_send(
         # Nobody is waiting for this response — it is logged for the operator
         # and returned only because the handler must return something.
         logger.warning(f"⛔ {e}")
-        return error_response(
-            request=request,
+        return JSONResponse(
             # 499 is nginx's convention for "caller hung up"; no RFC status
             # exists, so fastapi.status has no constant to use here.
-            code=map_status_to_error_code(499),
-            message="Client closed the request before the agent finished",
             status_code=499,
-            details={
+            content={
                 "jsonrpc": "2.0",
                 "id": request_id,
                 "error": {
@@ -1140,12 +1122,9 @@ async def handle_message_send(
         provider_failure = classify_provider_error(e)
         if provider_failure is not None:
             log_provider_failure(provider_failure, agent_id)
-            return error_response(
-                request=request,
-                code=map_status_to_error_code(provider_failure.http_status),
-                message=provider_failure.message,
+            return JSONResponse(
                 status_code=provider_failure.http_status,
-                details={
+                content={
                     "jsonrpc": "2.0",
                     "id": request_id,
                     "error": {
@@ -1163,22 +1142,8 @@ async def handle_message_send(
         # and the one most likely to carry a credential (`?key=AIza…`).
         safe = redact_secrets(str(e))
         logger.error(f"❌ Agent execution error: {safe}")
-        return error_response(
-            request=request,
-            code=map_status_to_error_code(status.HTTP_500_INTERNAL_SERVER_ERROR),
-            message="Agent execution failed",
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            details={
-                "jsonrpc": "2.0",
-                "id": request_id,
-                "error": {
-                    "code": -32603,
-                    "message": "Agent execution failed",
-                    "data": {"error": safe},
-                },
-            }
-        )
         return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             content={
                 "jsonrpc": "2.0",
                 "id": request_id,
@@ -1187,7 +1152,7 @@ async def handle_message_send(
                     "message": "Agent execution failed",
                     "data": {"error": safe},
                 },
-            }
+            },
         )
 
 
