@@ -31,7 +31,6 @@ from sqlalchemy.orm import Session
 from sqlalchemy.exc import SQLAlchemyError
 from fastapi import HTTPException, status
 from src.models.models import MCPServer
-from src.schemas.schemas import MCPServer
 from typing import Optional
 import uuid
 import logging
