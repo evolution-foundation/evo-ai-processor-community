@@ -83,7 +83,7 @@ from src.utils.response import success_response, error_response, map_status_to_e
 from src.schemas.responses import SuccessResponse, ErrorResponse, PaginatedResponse
 from src.schemas.response_models import SessionMetricsResponse
 from src.schemas.schemas import (
-    SessionWithMetadata, SessionMetadata, BulkDeleteSessionsResponse, SessionEventResponse
+    SessionWithMetadata, SessionMetadata
 )
 
 logger = logging.getLogger(__name__)
