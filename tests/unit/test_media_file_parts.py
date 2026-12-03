@@ -163,7 +163,6 @@ def test_every_skipped_mime_would_really_have_broken_adk():
     ADK bump that starts accepting these shows up as a failure here instead of as
     a guard that silently drops media the model could have read.
     """
-    utils = _utils()
     for content_type in ["IMAGE/PNG", "application/pdf; charset=binary", DOCX]:
         part = Part(inline_data=Blob(mime_type=content_type, data=b"bytes"))
         with pytest.raises(ValueError):
