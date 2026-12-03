@@ -358,7 +358,6 @@ class WorkflowAgent(BaseAgent):
             session_id = state.get("session_id", "")
             conversation_history = state.get("conversation_history", [])
 
-
             new_event = Event(
                 author=f"workflow-node:{node_id}",
                 content=Content(parts=[Part(text=message_content)]),

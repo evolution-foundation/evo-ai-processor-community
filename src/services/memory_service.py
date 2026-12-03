@@ -440,7 +440,6 @@ class HttpMemoryService(BaseMemoryService):
             Dict containing health status information
         """
         try:
-            # Try to call health endpoint
             # Note: This would need to be synchronous or we'd need to use asyncio.run
             # For now, just return status based on configuration
             return {
