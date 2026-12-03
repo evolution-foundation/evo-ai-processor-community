@@ -7,7 +7,7 @@ Each integration route should only contain provider-specific logic.
 
 import logging
 from typing import Dict, Any, Optional, Callable
-from fastapi import APIRouter, HTTPException, Depends, status
+from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 

@@ -33,6 +33,7 @@ import asyncio
 from google.adk.tools.mcp_tool.mcp_toolset import MCPToolset
 from google.adk.tools.mcp_tool.mcp_session_manager import (
     SseConnectionParams,
+    StdioServerParameters,
     StreamableHTTPServerParams,
 )
 from typing import Any, Dict, List, Optional

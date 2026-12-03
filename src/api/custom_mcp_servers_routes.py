@@ -27,7 +27,7 @@
 └──────────────────────────────────────────────────────────────────────────────┘
 """
 
-from fastapi import APIRouter, status, Depends, Request
+from fastapi import APIRouter, status, Depends
 from src.schemas.schemas import (
     CustomMCPDiscoverToolsCreate,
     CustomMCPDiscoverToolsResponse

@@ -331,8 +331,8 @@ async def websocket_live_chat(
     db: Session = Depends(get_db),
 ):
     """WebSocket endpoint for live agent interactions with real-time bidirectional communication."""
-    logger.info(f"=== LIVE WEBSOCKET START ===")
-    logger.info(f"Incoming connection attempt for:")
+    logger.info("=== LIVE WEBSOCKET START ===")
+    logger.info("Incoming connection attempt for:")
     logger.info(f"  - Agent ID: {agent_id}")
     logger.info(f"  - User ID: {user_id}")
     logger.info(f"  - Session ID: {session_id}")
@@ -351,7 +351,7 @@ async def websocket_live_chat(
         logger.info("Waiting for authentication message...")
         try:
             auth_data = await websocket.receive_json()
-            logger.info(f"✅ Authentication data received successfully")
+            logger.info("✅ Authentication data received successfully")
             logger.info(
                 f"Auth data keys: {list(auth_data.keys()) if isinstance(auth_data, dict) else 'Not a dict'}"
             )
@@ -393,8 +393,8 @@ async def websocket_live_chat(
         logger.info(f"Auth credentials valid: {auth_credentials_valid}")
 
         if not (auth_type_valid and auth_credentials_valid):
-            logger.error(f"❌ Invalid auth data structure")
-            logger.error(f"Required: type='authorization' and (token or api_key)")
+            logger.error("❌ Invalid auth data structure")
+            logger.error("Required: type='authorization' and (token or api_key)")
             logger.error(
                 f"Received: type='{auth_data.get('type')}', token={has_token}, api_key={has_api_key}"
             )
@@ -419,7 +419,7 @@ async def websocket_live_chat(
                 return
 
             logger.info(f"✅ Agent found: {agent.name}")
-            logger.info(f"Agent details:")
+            logger.info("Agent details:")
             logger.info(f"  - ID: {agent.id}")
             logger.info(f"  - Name: {agent.name}")
             logger.info(f"  - Folder ID: {agent.folder_id}")
@@ -594,7 +594,7 @@ async def websocket_live_chat(
         voice_config = auth_data.get("voice_config", {"voice_name": "Zephyr"})
         language_code = auth_data.get("language_code", "en-US")
 
-        logger.info(f"Configuration:")
+        logger.info("Configuration:")
         logger.info(f"  - Audio enabled: {is_audio}")
         logger.info(f"  - Voice config: {voice_config}")
         logger.info(f"  - Language code: {language_code}")

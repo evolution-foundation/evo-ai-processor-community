@@ -40,7 +40,6 @@ from datetime import datetime
 from src.services import (
     agent_service,
 )
-from google.adk.sessions import Session as Adk_Session
 from google.adk.events import Event
 from google.genai.types import Content, Part
 from src.services.session_service import (
@@ -1163,7 +1162,7 @@ async def create_session_sync(
         # Regular API key validation for non-Agent Bot requests
         await verify_api_key(db, x_api_key)
     else:
-        logger.info(f"🤖 Agent Bot authentication already validated by middleware")
+        logger.info("🤖 Agent Bot authentication already validated by middleware")
     
     # Verify agent exists
     agent = await get_agent(db, str(agent_id))
@@ -1271,7 +1270,7 @@ async def delete_session_sync(
         # Regular API key validation for non-Agent Bot requests
         await verify_api_key(db, x_api_key)
     else:
-        logger.info(f"🤖 Agent Bot authentication already validated by middleware")
+        logger.info("🤖 Agent Bot authentication already validated by middleware")
     
     # Try to delete the session (from both database and ADK)
     try:
@@ -1336,7 +1335,7 @@ async def create_session_event(
         # Regular API key validation for non-Agent Bot requests
         await verify_api_key(db, x_api_key)
     else:
-        logger.info(f"🤖 Agent Bot authentication already validated by middleware")
+        logger.info("🤖 Agent Bot authentication already validated by middleware")
     
     # Try to get the session (get_session_by_id will auto-create in ADK if it exists in DB but not in ADK)
     try:
