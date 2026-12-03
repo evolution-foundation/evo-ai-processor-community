@@ -8,7 +8,7 @@ Provides endpoints for:
 
 import logging
 from typing import Dict, Any
-from fastapi import APIRouter, HTTPException, Depends, status, Request
+from fastapi import APIRouter, Depends, status, Request
 from sqlalchemy.orm import Session
 
 from src.api.dependencies import get_current_user

@@ -27,7 +27,7 @@
 └──────────────────────────────────────────────────────────────────────────────┘
 """
 
-from fastapi import APIRouter, HTTPException, status, Query, Depends, Request
+from fastapi import APIRouter, status, Query, Depends, Request
 from typing import Optional
 from src.api.dependencies import get_current_user
 

@@ -375,7 +375,7 @@ def create_task_response(
         }
     ]
 
-    logger.info(f"📦 Created main artifact")
+    logger.info("📦 Created main artifact")
 
     # Create Task response according to A2A spec
     task_response = {
@@ -410,7 +410,7 @@ def create_task_response(
 
     # Add current user message if provided (this is the message that triggered this response)
     if current_user_message:
-        logger.info(f"📝 Adding current user message to history")
+        logger.info("📝 Adding current user message to history")
         a2a_message = {
             "role": "user",
             "parts": [{"type": "text", "text": current_user_message["content"]}],
@@ -435,7 +435,7 @@ def create_task_response(
     else:
         logger.warning("⚠️ No conversation history provided to create_task_response")
 
-    logger.info(f"✅ create_task_response returning A2A compliant Task object")
+    logger.info("✅ create_task_response returning A2A compliant Task object")
     return task_response
 
 
@@ -485,7 +485,7 @@ async def extract_conversation_history(
         logger.info(f"📋 Constructed session_id: {session_id}")
 
         # First, verify session exists (same as working endpoint)
-        logger.info(f"🔍 Verifying session exists...")
+        logger.info("🔍 Verifying session exists...")
         session = await get_session_by_id(session_service, session_id, db=db)
         if not session:
             logger.warning(f"⚠️ Session not found: {session_id}")
@@ -494,7 +494,7 @@ async def extract_conversation_history(
         logger.info(f"✅ Session found: {session_id}")
 
         # Get events using same method as working endpoint
-        logger.info(f"🔍 Getting events for session...")
+        logger.info("🔍 Getting events for session...")
         events = await get_session_events(session_service, session_id, db=db)
         logger.info(
             f"📋 get_session_events returned {len(events) if events else 0} events"
@@ -654,7 +654,7 @@ async def process_a2a_message(
         # Regular API key validation for non-Agent Bot requests
         await verify_api_key(db, request, x_api_key)
     else:
-        logger.info(f"🤖 Agent Bot authentication already validated by middleware")
+        logger.info("🤖 Agent Bot authentication already validated by middleware")
 
     # Verify agent exists
     agent = await get_agent(db, agent_id)
@@ -1009,12 +1009,12 @@ async def handle_message_send(
         )
 
         # Extract history from params
-        logger.info(f"🔍 Attempting to extract history from request params")
+        logger.info("🔍 Attempting to extract history from request params")
         request_history = extract_history_from_params(params)
         logger.info(f"📝 Request history extracted: {len(request_history)} messages")
 
         # Combine histories
-        logger.info(f"🔗 Combining histories...")
+        logger.info("🔗 Combining histories...")
         combined_history = combine_histories(request_history, conversation_history)
         logger.info(f"📖 Combined history has {len(combined_history)} total messages")
 
@@ -1103,7 +1103,7 @@ async def handle_message_send(
         if push_notification_config:
             try:
                 await send_push_notification(task_response, push_notification_config, request)
-                logger.info(f"🔔 Push notification sent successfully")
+                logger.info("🔔 Push notification sent successfully")
             except Exception as e:
                 logger.error(f"❌ Push notification failed: {e}")
                 # Continue execution - push notification failure shouldn't break the response
@@ -1828,7 +1828,7 @@ async def send_push_notification(
     # Add client token if provided (A2A spec: server SHOULD include in X-A2A-Notification-Token header)
     if webhook_token:
         headers["X-A2A-Notification-Token"] = webhook_token
-        logger.info(f"🔑 Added client token to notification headers")
+        logger.info("🔑 Added client token to notification headers")
 
     # Handle authentication according to A2A spec PushNotificationAuthenticationInfo
     if authentication:
@@ -1836,7 +1836,7 @@ async def send_push_notification(
 
         # Handle "none" type (no authentication)
         if auth_type == "none":
-            logger.info(f"🔓 No authentication required for webhook")
+            logger.info("🔓 No authentication required for webhook")
 
         # Handle schemes-based authentication (official A2A spec format)
         elif "schemes" in authentication:
@@ -1848,7 +1848,7 @@ async def send_push_notification(
                     # Bearer token authentication
                     if auth_credentials:
                         headers["Authorization"] = f"Bearer {auth_credentials}"
-                        logger.info(f"🔐 Added Bearer authentication")
+                        logger.info("🔐 Added Bearer authentication")
                     else:
                         logger.warning(
                             "⚠️ Bearer scheme specified but no credentials provided"
@@ -1875,7 +1875,7 @@ async def send_push_notification(
                         except (json.JSONDecodeError, TypeError):
                             # Fallback: treat credentials as direct API key value
                             headers["X-API-Key"] = str(auth_credentials)
-                            logger.info(f"🔐 Added API Key authentication (fallback)")
+                            logger.info("🔐 Added API Key authentication (fallback)")
                     else:
                         logger.warning(
                             "⚠️ ApiKey scheme specified but no credentials provided"
@@ -1889,7 +1889,7 @@ async def send_push_notification(
             token = authentication.get("token") or authentication.get("credentials")
             if token:
                 headers["Authorization"] = f"Bearer {token}"
-                logger.info(f"🔐 Added Bearer authentication (alternative format)")
+                logger.info("🔐 Added Bearer authentication (alternative format)")
 
         elif auth_type == "apikey":
             api_key = (
@@ -2406,7 +2406,7 @@ def generate_agent_skills(agent: Any, db: Session) -> List[Dict[str, Any]]:
             agent.config if isinstance(agent.config, dict) else json.loads(agent.config)
         )
 
-        logger.info(f"🔧 Processing agent config for skills generation")
+        logger.info("🔧 Processing agent config for skills generation")
         logger.info(f"Agent config keys: {list(agent_config.keys())}")
 
         # 1. Add skills from direct tools (using available_tools.json)

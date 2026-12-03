@@ -27,7 +27,7 @@
 └──────────────────────────────────────────────────────────────────────────────┘
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status, Request
+from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 from src.config.database import get_db
 from src.services.temp_limits_service import get_usage_summary
