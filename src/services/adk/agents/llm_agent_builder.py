@@ -1178,7 +1178,7 @@ class LlmAgentBuilder:
                             logger.warning("[ContactInfo] ⚠️ Could not update agent instruction - instruction may be read-only")
                             logger.info(f"[ContactInfo] System data that should be in prompt ({len(system_data)} chars): {system_data[:300]}...")
                     elif agent_instruction:
-                        logger.debug(f"[ContactInfo] Instruction found but no placeholder '{_system_data}' present")
+                        logger.debug("[ContactInfo] Instruction found but no placeholder '{_system_data}' present")
                         logger.debug(f"[ContactInfo] Instruction preview: {agent_instruction[:200]}...")
                     else:
                         logger.debug("[ContactInfo] No instruction found in agent object")
