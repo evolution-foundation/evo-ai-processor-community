@@ -79,7 +79,7 @@ def create_text_to_speech_tool(
                     error_detail = ""
                     try:
                         error_detail = response.text
-                    except:
+                    except Exception:
                         error_detail = "Unknown error"
 
                     return {

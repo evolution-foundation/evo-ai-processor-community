@@ -1110,7 +1110,7 @@ class LlmAgentBuilder:
                     dt = datetime.fromisoformat(current_datetime.replace('Z', '+00:00'))
                     # ISO 8601 + weekday so the LLM never confuses day/month order.
                     formatted_datetime = dt.strftime("%Y-%m-%d %H:%M (%A)")
-                except:
+                except Exception:
                     formatted_datetime = current_datetime
             else:
                 formatted_datetime = "N/A"
