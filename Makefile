@@ -186,7 +186,7 @@ docker-seed:
 
 # Testing, linting and formatting commands
 lint:
-	flake8 src/ tests/
+	ruff check .
 
 format:
 	black src/ tests/
