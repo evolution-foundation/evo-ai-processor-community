@@ -10,9 +10,10 @@
 └──────────────────────────────────────────────────────────────────────────────┘
 """
 
-from fastapi import Request
+from fastapi import FastAPI, Request
 from fastapi.exceptions import HTTPException
 from fastapi.responses import JSONResponse
+from src.config.settings import settings
 from src.core.exceptions import BaseAPIException
 from src.core.error_codes import (
     VALIDATION_ERROR,
@@ -25,7 +26,10 @@ from src.core.error_codes import (
     EXTERNAL_SERVICE_ERROR,
     TIMEOUT_ERROR
 )
+from src.utils.logger import setup_logger
 from src.utils.response import error_response
+
+logger = setup_logger(__name__)
 
 
 def map_status_to_error_code(status_code: int) -> str:
@@ -112,3 +116,39 @@ async def base_api_exception_handler(request: Request, exc: BaseAPIException) ->
         status_code=exc.status_code
     )
 
+
+async def generic_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    """Last-resort handler for any unhandled exception.
+
+    The message is fixed; the exception text and traceback stay in the server
+    log. The class name is returned only when DEBUG is on, so production bodies
+    do not fingerprint the stack.
+    """
+    # One line only: ServerErrorMiddleware re-raises after this handler, so the
+    # ASGI server logs the traceback.
+    logger.error(f"Unhandled {type(exc).__name__} on {request.method} {request.url.path}")
+
+    details = None
+    if settings.DEBUG:
+        exc_module = type(exc).__module__
+        exc_name = type(exc).__name__
+        details = {
+            "error_class": (
+                f"{exc_module}.{exc_name}" if exc_module and exc_module != "builtins" else exc_name
+            )
+        }
+
+    return error_response(
+        request,
+        code=INTERNAL_ERROR,
+        message="An internal error occurred while processing the request.",
+        details=details,
+        status_code=500,
+    )
+
+
+def register_exception_handlers(app: FastAPI) -> None:
+    """Install the error handlers of the API on an application."""
+    app.add_exception_handler(HTTPException, http_exception_handler)
+    app.add_exception_handler(BaseAPIException, base_api_exception_handler)
+    app.add_exception_handler(Exception, generic_exception_handler)

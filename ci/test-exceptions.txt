@@ -5,4 +5,3 @@
 #   non-blocking       runs, but its skipped tests do not fail the job
 # Reviewed at every release cut. ci/pytest rejects a line without owner or reason,
 # naming a file that no longer exists, or a node id that is no longer collected.
-tests/unit/test_exception_handlers.py | known-failure | Danilo | ImportError at collection: generic_exception_handler was removed from src/core/exception_handlers.py in e02a229 and is no longer registered in src/main.py
