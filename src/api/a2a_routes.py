@@ -73,7 +73,7 @@ from src.services.service_providers import (
     memory_service,
 )
 from src.schemas.chat import FileData
-from src.schemas.responses import ErrorResponse
+from src.schemas.responses import ErrorResponse, JSONRPCErrorResponse
 from src.utils.logger import setup_logger
 from src.utils.response import error_response, map_status_to_error_code, success_response
 from src.utils.client_disconnect import ClientGoneAway, run_unless_client_disconnects
@@ -121,7 +121,29 @@ async def verify_api_key(db: Session, request: Request, x_api_key: str) -> Union
     return True
 
 
-def validate_external_sharing_preconditions(agent: Agent, request: Request) -> Union[JSONResponse, None]:
+def jsonrpc_error_response(
+    request_id: Any, code: int, message: str, status_code: int, data: Any = None
+) -> JSONResponse:
+    """JSON-RPC 2.0 error body: {jsonrpc, id, error} at the top level."""
+    error: Dict[str, Any] = {"code": code, "message": message}
+    if data is not None:
+        error["data"] = data
+    return JSONResponse(
+        status_code=status_code,
+        content={"jsonrpc": "2.0", "id": request_id, "error": error},
+    )
+
+
+async def read_jsonrpc_request_id(request: Request) -> Any:
+    """Id of the JSON-RPC request body, or None when the body does not parse to an object."""
+    try:
+        body = await request.json()
+    except Exception:
+        return None
+    return body.get("id") if isinstance(body, dict) else None
+
+
+def validate_external_sharing_preconditions(agent: Agent, request: Request, request_id: Any) -> Union[JSONResponse, None]:
     """Validates external sharing preconditions: auth, allowlist, callback, publish state."""
     import json
     
@@ -136,12 +158,12 @@ def validate_external_sharing_preconditions(agent: Agent, request: Request) -> U
     # 1. Validate publish state
     publish_state = external_sharing.get('publish_state', 'draft')
     if publish_state != 'published':
-        return error_response(
-            request=request,
-            code=map_status_to_error_code(status.HTTP_403_FORBIDDEN),
-            message=f"Agent is not published. Current state: {publish_state}",
-            status_code=status.HTTP_403_FORBIDDEN,
-            details={
+        return jsonrpc_error_response(
+            request_id,
+            -32600,
+            f"Agent is not published. Current state: {publish_state}",
+            status.HTTP_403_FORBIDDEN,
+            data={
                 "error": "AGENT_NOT_PUBLISHED",
                 "publish_state": publish_state,
                 "required_state": "published"
@@ -151,12 +173,12 @@ def validate_external_sharing_preconditions(agent: Agent, request: Request) -> U
     # 2. Validate allowlist
     allowlist = external_sharing.get('allowlist', [])
     if not allowlist:
-        return error_response(
-            request=request,
-            code=map_status_to_error_code(status.HTTP_403_FORBIDDEN),
-            message="External sharing allowlist is empty",
-            status_code=status.HTTP_403_FORBIDDEN,
-            details={
+        return jsonrpc_error_response(
+            request_id,
+            -32600,
+            "External sharing allowlist is empty",
+            status.HTTP_403_FORBIDDEN,
+            data={
                 "error": "ALLOWLIST_EMPTY",
                 "message": "At least one allowlist entry is required for external sharing"
             }
@@ -202,12 +224,12 @@ def validate_external_sharing_preconditions(agent: Agent, request: Request) -> U
     
     if not client_host:
         logger.warning("⚠️ Could not determine client host/IP for allowlist validation")
-        return error_response(
-            request=request,
-            code=map_status_to_error_code(status.HTTP_403_FORBIDDEN),
-            message="Could not determine client origin for allowlist validation",
-            status_code=status.HTTP_403_FORBIDDEN,
-            details={
+        return jsonrpc_error_response(
+            request_id,
+            -32600,
+            "Could not determine client origin for allowlist validation",
+            status.HTTP_403_FORBIDDEN,
+            data={
                 "error": "CLIENT_ORIGIN_UNKNOWN",
                 "message": "Origin header or Referer header required for external sharing"
             }
@@ -245,12 +267,12 @@ def validate_external_sharing_preconditions(agent: Agent, request: Request) -> U
     
     if not client_allowed:
         logger.warning(f"⚠️ Access denied: {client_host} not in allowlist {allowlist}")
-        return error_response(
-            request=request,
-            code=map_status_to_error_code(status.HTTP_403_FORBIDDEN),
-            message="Access denied: client not in allowlist",
-            status_code=status.HTTP_403_FORBIDDEN,
-            details={
+        return jsonrpc_error_response(
+            request_id,
+            -32600,
+            "Access denied: client not in allowlist",
+            status.HTTP_403_FORBIDDEN,
+            data={
                 "error": "NOT_IN_ALLOWLIST",
                 "client_host": client_host,
                 "allowlist": allowlist
@@ -260,12 +282,12 @@ def validate_external_sharing_preconditions(agent: Agent, request: Request) -> U
     # 3. Validate callback URL exists
     callback_url = external_sharing.get('callback_url', '')
     if not callback_url or not callback_url.strip():
-        return error_response(
-            request=request,
-            code=map_status_to_error_code(status.HTTP_500_INTERNAL_SERVER_ERROR),
-            message="External sharing callback URL is not configured",
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            details={
+        return jsonrpc_error_response(
+            request_id,
+            -32603,
+            "External sharing callback URL is not configured",
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+            data={
                 "error": "CALLBACK_URL_MISSING",
                 "message": "Callback URL is required for external sharing"
             }
@@ -275,23 +297,23 @@ def validate_external_sharing_preconditions(agent: Agent, request: Request) -> U
     try:
         parsed_callback = urlparse(callback_url)
         if parsed_callback.scheme != 'https':
-            return error_response(
-                request=request,
-                code=map_status_to_error_code(status.HTTP_500_INTERNAL_SERVER_ERROR),
-                message="Callback URL must use HTTPS",
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                details={
+            return jsonrpc_error_response(
+                request_id,
+                -32603,
+                "Callback URL must use HTTPS",
+                status.HTTP_500_INTERNAL_SERVER_ERROR,
+                data={
                     "error": "INVALID_CALLBACK_URL",
                     "message": "Callback URL must use HTTPS protocol"
                 }
             )
     except Exception as e:
-        return error_response(
-            request=request,
-            code=map_status_to_error_code(status.HTTP_500_INTERNAL_SERVER_ERROR),
-            message=f"Invalid callback URL format: {str(e)}",
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            details={
+        return jsonrpc_error_response(
+            request_id,
+            -32603,
+            f"Invalid callback URL format: {str(e)}",
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+            data={
                 "error": "INVALID_CALLBACK_URL",
                 "message": str(e)
             }
@@ -625,10 +647,11 @@ def combine_histories(
 
 @router.post("/{agent_id}",
     responses={
-        400: {"model": ErrorResponse, "description": "Bad request"},
-        401: {"model": ErrorResponse, "description": "Unauthorized"},
-        404: {"model": ErrorResponse, "description": "Not found"},
-        500: {"model": ErrorResponse, "description": "Internal server error"},
+        400: {"model": JSONRPCErrorResponse, "description": "Bad request: JSON-RPC error"},
+        401: {"model": JSONRPCErrorResponse, "description": "Unauthorized: JSON-RPC error"},
+        403: {"model": JSONRPCErrorResponse, "description": "Forbidden: JSON-RPC error"},
+        404: {"model": JSONRPCErrorResponse, "description": "Agent not found: JSON-RPC error"},
+        500: {"model": JSONRPCErrorResponse, "description": "Internal server error: JSON-RPC error"},
     })
 async def process_a2a_message(
     agent_id: uuid.UUID,
@@ -645,11 +668,12 @@ async def process_a2a_message(
     - message/stream: Send a message and stream response
     """
     logger.info(f"🎯 A2A Spec endpoint called for agent {agent_id}")
+    request_id = await read_jsonrpc_request_id(request)
 
     # Verify API key (skip if already validated by middleware for Agent Bots)
     user_context = getattr(request.state, "user_context", {})
     is_agent_bot = user_context.get("is_agent_bot", False)
-    
+
     if not is_agent_bot:
         # Regular API key validation for non-Agent Bot requests
         await verify_api_key(db, request, x_api_key)
@@ -659,15 +683,10 @@ async def process_a2a_message(
     # Verify agent exists
     agent = await get_agent(db, agent_id)
     if not agent:
-        return error_response(
-            request=request,
-            code=map_status_to_error_code(status.HTTP_404_NOT_FOUND),
-            message="Agent not found",
-            status_code=status.HTTP_404_NOT_FOUND
-        )
-    
+        return jsonrpc_error_response(request_id, -32001, "Agent not found", status.HTTP_404_NOT_FOUND)
+
     # Validate external sharing preconditions (auth, allowlist, callback, publish state)
-    preconditions_error = validate_external_sharing_preconditions(agent, request)
+    preconditions_error = validate_external_sharing_preconditions(agent, request, request_id)
     if preconditions_error:
         return preconditions_error
 
@@ -677,16 +696,10 @@ async def process_a2a_message(
 
         jsonrpc = request_body.get("jsonrpc")
         if jsonrpc != "2.0":
-            return error_response(
-                request=request,
-                code=map_status_to_error_code(status.HTTP_400_BAD_REQUEST),
-                message="Invalid JSON-RPC version",
-                status_code=status.HTTP_400_BAD_REQUEST
-            )
+            return jsonrpc_error_response(request_id, -32600, "Invalid JSON-RPC version", status.HTTP_400_BAD_REQUEST)
 
         method = request_body.get("method")
         params = request_body.get("params", {})
-        request_id = request_body.get("id")
 
         logger.info(f"📝 Method: {method}, ID: {request_id}")
 
@@ -713,60 +726,37 @@ async def process_a2a_message(
                 agent_id, params, request_id, request, db
             )
         else:
-            # JSON-RPC error for method not found
-            return error_response(
-                request=request,
-                code=map_status_to_error_code(status.HTTP_400_BAD_REQUEST),
-                message="Method not found",
-                status_code=status.HTTP_400_BAD_REQUEST,
-                details={
-                    "jsonrpc": "2.0",
-                    "id": request_id,
-                    "error": {
-                        "code": -32601,
-                        "message": "Method not found",
-                        "data": {
-                            "method": method,
-                            "supported_methods": [
-                                "message/send",
-                                "message/stream",
-                                "tasks/get",
-                                "tasks/cancel",
-                                "tasks/pushNotificationConfig/set",
-                                "tasks/pushNotificationConfig/get",
-                                "tasks/resubscribe",
-                                "agent/authenticatedExtendedCard",
-                            ],
-                        },
-                    },
+            return jsonrpc_error_response(
+                request_id,
+                -32601,
+                "Method not found",
+                status.HTTP_400_BAD_REQUEST,
+                data={
+                    "method": method,
+                    "supported_methods": [
+                        "message/send",
+                        "message/stream",
+                        "tasks/get",
+                        "tasks/cancel",
+                        "tasks/pushNotificationConfig/set",
+                        "tasks/pushNotificationConfig/get",
+                        "tasks/resubscribe",
+                        "agent/authenticatedExtendedCard",
+                    ],
                 },
             )
 
     except json.JSONDecodeError:
-        return error_response(
-            request=request,
-            code=map_status_to_error_code(status.HTTP_400_BAD_REQUEST),
-            message="Invalid JSON",
-            status_code=status.HTTP_400_BAD_REQUEST
-        )
+        return jsonrpc_error_response(request_id, -32700, "Parse error", status.HTTP_400_BAD_REQUEST)
     except Exception as e:
         logger.error(f"Error processing A2A request: {e}")
-        return error_response(
-            request=request,
-            code=map_status_to_error_code(status.HTTP_500_INTERNAL_SERVER_ERROR),
-            message=f"Error processing A2A request: {str(e)}",
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            details={
-                "jsonrpc": "2.0",
-                "id": request_body.get("id") if "request_body" in locals() else None,
-                "error": {
-                    "code": -32603,
-                    "message": "Internal error",
-                    "data": {"error": str(e)},
-                },
-            }
+        return jsonrpc_error_response(
+            request_id,
+            -32603,
+            "Internal error",
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+            data={"error": str(e)},
         )
-
 
 def extract_metadata_from_request(params: Dict[str, Any]) -> Dict[str, Any]:
     """Extract metadata from request according to A2A spec."""
@@ -1974,20 +1964,9 @@ async def handle_tasks_get(
     try:
         task_id = params.get("taskId")
         if not task_id:
-            return error_response(
-                request=request,
-                code=map_status_to_error_code(status.HTTP_400_BAD_REQUEST),
-                message="Invalid params",
-                status_code=status.HTTP_400_BAD_REQUEST,
-                details={
-                    "jsonrpc": "2.0",
-                    "id": request_id,
-                    "error": {
-                        "code": -32602,
-                        "message": "Invalid params",
-                        "data": {"missing": "taskId"},
-                    },
-                }
+            return jsonrpc_error_response(
+                request_id, -32602, "Invalid params", status.HTTP_400_BAD_REQUEST,
+                data={"missing": "taskId"},
             )
 
         # In our implementation, tasks are ephemeral and complete immediately
@@ -2007,19 +1986,9 @@ async def handle_tasks_get(
 
     except Exception as e:
         logger.error(f"❌ tasks/get error: {e}")
-        return JSONResponse(
-            code=map_status_to_error_code(status.HTTP_500_INTERNAL_SERVER_ERROR),
-            message="Internal error",
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            details={
-                "jsonrpc": "2.0",
-                "id": request_id,
-                "error": {
-                    "code": -32603,
-                    "message": "Internal error",
-                    "data": {"error": str(e)},
-                },
-            }
+        return jsonrpc_error_response(
+            request_id, -32603, "Internal error", status.HTTP_500_INTERNAL_SERVER_ERROR,
+            data={"error": str(e)},
         )
 
 
