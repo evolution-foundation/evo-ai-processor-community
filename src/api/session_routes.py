@@ -1159,8 +1159,9 @@ async def create_session_sync(
     is_agent_bot = user_context.get("is_agent_bot", False)
     
     if not is_agent_bot:
-        # Regular API key validation for non-Agent Bot requests
-        await verify_api_key(db, x_api_key)
+        auth_error = await verify_api_key(db, request, agent_id, x_api_key)
+        if auth_error:
+            return auth_error
     else:
         logger.info("🤖 Agent Bot authentication already validated by middleware")
     
@@ -1267,8 +1268,10 @@ async def delete_session_sync(
     is_agent_bot = user_context.get("is_agent_bot", False)
     
     if not is_agent_bot:
-        # Regular API key validation for non-Agent Bot requests
-        await verify_api_key(db, x_api_key)
+        # session_id is {display_id}_{agent_id}; a malformed one fails the key check.
+        auth_error = await verify_api_key(db, request, session_id.rsplit("_", 1)[-1], x_api_key)
+        if auth_error:
+            return auth_error
     else:
         logger.info("🤖 Agent Bot authentication already validated by middleware")
     
@@ -1332,8 +1335,10 @@ async def create_session_event(
     is_agent_bot = user_context.get("is_agent_bot", False)
     
     if not is_agent_bot:
-        # Regular API key validation for non-Agent Bot requests
-        await verify_api_key(db, x_api_key)
+        # session_id is {display_id}_{agent_id}; a malformed one fails the key check.
+        auth_error = await verify_api_key(db, request, session_id.rsplit("_", 1)[-1], x_api_key)
+        if auth_error:
+            return auth_error
     else:
         logger.info("🤖 Agent Bot authentication already validated by middleware")
     

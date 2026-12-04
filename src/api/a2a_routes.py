@@ -98,7 +98,7 @@ task_states = {}
 
 
 async def api_key_rejection(
-    db: Session, request: Request, agent_id: uuid.UUID, x_api_key: Optional[str]
+    db: Session, request: Request, agent_id: Union[uuid.UUID, str], x_api_key: Optional[str]
 ) -> Optional[Tuple[int, str]]:
     """(status, message) when the caller may not use this agent, None when it may.
 
@@ -121,7 +121,7 @@ async def api_key_rejection(
 
 
 async def verify_api_key(
-    db: Session, request: Request, agent_id: uuid.UUID, x_api_key: Optional[str]
+    db: Session, request: Request, agent_id: Union[uuid.UUID, str], x_api_key: Optional[str]
 ) -> Optional[JSONResponse]:
     """Error response when the caller may not use this agent, None when it may."""
     rejection = await api_key_rejection(db, request, agent_id, x_api_key)
@@ -674,6 +674,7 @@ def combine_histories(
         403: {"model": JSONRPCErrorResponse, "description": "Forbidden: JSON-RPC error"},
         404: {"model": JSONRPCErrorResponse, "description": "Agent not found: JSON-RPC error"},
         500: {"model": JSONRPCErrorResponse, "description": "Internal server error: JSON-RPC error"},
+        503: {"model": JSONRPCErrorResponse, "description": "Agent authentication unavailable: JSON-RPC error"},
     })
 async def process_a2a_message(
     agent_id: uuid.UUID,
@@ -689,13 +690,17 @@ async def process_a2a_message(
     - message/stream: Send a message and stream response
     """
     logger.info(f"🎯 A2A Spec endpoint called for agent {agent_id}")
-    request_id = await read_jsonrpc_request_id(request)
 
-    # Checked here rather than as a dependency so the refusal is a JSON-RPC error.
+    # Checked here rather than as a dependency so the refusal is a JSON-RPC
+    # error, and before the body is read, so a denied caller never gets it parsed.
     try:
         await permission_service().validate_permission(request, "ai_a2a_protocol", "execute")
     except HTTPException as e:
-        return jsonrpc_error_response(request_id, -32600, str(e.detail), e.status_code)
+        detail = e.detail if isinstance(e.detail, dict) else None
+        message = (detail or {}).get("message") or (detail or {}).get("error") or str(e.detail)
+        return jsonrpc_error_response(None, -32600, message, e.status_code, data=detail)
+
+    request_id = await read_jsonrpc_request_id(request)
 
     rejection = await api_key_rejection(db, request, agent_id, x_api_key)
     if rejection:
@@ -1445,6 +1450,7 @@ async def health_check(
         401: {"model": ErrorResponse, "description": "Unauthorized"},
         404: {"model": ErrorResponse, "description": "Not found"},
         500: {"model": ErrorResponse, "description": "Internal server error"},
+        503: {"model": ErrorResponse, "description": "Agent authentication unavailable"},
     })
 async def list_agent_sessions(
     agent_id: uuid.UUID,
@@ -1508,7 +1514,11 @@ async def list_agent_sessions(
         )
 
 
-@router.get("/{agent_id}/sessions/{session_id}/history")
+@router.get("/{agent_id}/sessions/{session_id}/history",
+    responses={
+        401: {"model": ErrorResponse, "description": "Unauthorized"},
+        503: {"model": ErrorResponse, "description": "Agent authentication unavailable"},
+    })
 async def get_session_history(
     agent_id: uuid.UUID,
     session_id: str,
@@ -1562,7 +1572,11 @@ async def get_session_history(
         )
 
 
-@router.post("/{agent_id}/conversation/history")
+@router.post("/{agent_id}/conversation/history",
+    responses={
+        401: {"model": ErrorResponse, "description": "Unauthorized"},
+        503: {"model": ErrorResponse, "description": "Agent authentication unavailable"},
+    })
 async def get_conversation_history(
     agent_id: uuid.UUID,
     request: Request,
