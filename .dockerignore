@@ -36,7 +36,6 @@ docs/
 
 # Development tools
 tests/
-.flake8
 requirements-dev.txt
 
 # Ambiente virtual
