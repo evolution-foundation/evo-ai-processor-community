@@ -433,29 +433,6 @@ class HttpMemoryService(BaseMemoryService):
         except Exception as e:
             logger.error(f"Error clearing memory: {e}")
 
-    def get_health_status(self) -> Dict[str, Any]:
-        """Get health status of the memory service.
-        
-        Returns:
-            Dict containing health status information
-        """
-        try:
-            # Note: This would need to be synchronous or we'd need to use asyncio.run
-            # For now, just return status based on configuration
-            return {
-                "status": "healthy",
-                "service": "HttpMemoryService",
-                "base_url": self.base_url,
-                "type": "http"
-            }
-        except Exception as e:
-            return {
-                "status": "unhealthy",
-                "service": "HttpMemoryService",
-                "error": str(e),
-                "type": "http"
-            }
-
 
 # Create HTTP memory service instance
 memory_service = HttpMemoryService()
