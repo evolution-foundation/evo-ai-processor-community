@@ -1,0 +1,17 @@
+name: Check Syntax
+description: Ruff against the debt frozen in pyproject.toml; any issue outside it fails.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      with:
+        python-version: "3.11"
+
+    # The version is pinned with the rules: a newer Ruff may flag code the
+    # baseline in pyproject.toml does not know about.
+    - name: Ruff
+      shell: bash
+      run: |
+        pip install ruff==0.17.4
+        ruff check --no-cache --output-format=github .
