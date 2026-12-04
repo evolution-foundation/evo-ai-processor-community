@@ -56,13 +56,14 @@ def _assert_jsonrpc_error(response, status_code: int, rpc_code: int, request_id)
 def _dispatch(body: bytes, agent=None):
     """Run the POST /a2a/{agent_id} dispatcher with the agent lookup stubbed."""
     agent_id = uuid.uuid4()
-    with patch.object(a2a_routes, "get_agent", new=AsyncMock(return_value=agent)):
+    allow = SimpleNamespace(validate_permission=AsyncMock(return_value=None))
+    with patch.object(a2a_routes, "get_agent", new=AsyncMock(return_value=agent)), \
+         patch.object(a2a_routes, "permission_service", return_value=allow):
         return asyncio.run(
             a2a_routes.process_a2a_message(
                 agent_id=agent_id,
                 request=_request(body),
                 x_api_key=None,
-                _=None,
                 db=None,
             )
         )

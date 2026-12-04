@@ -54,19 +54,19 @@ import math
 import base64
 import httpx
 from datetime import datetime
-from typing import Dict, Any, List, Optional, Union
+from typing import Dict, Any, List, Optional, Tuple, Union
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, Depends, Header, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from sqlalchemy.orm import Session
 from starlette.responses import JSONResponse
 from sse_starlette.sse import EventSourceResponse
-from sqlalchemy.sql import text
 
 from src.config.database import get_db
 from src.config.settings import settings
 from src.models.models import Agent
-from src.services.agent_service import get_agent
+from src.services.agent_service import AgentValidationError, get_agent, validate_agent_api_key
+from src.services.permission_service import permission_service
 from src.services.adk.agent_runner import run_agent, run_agent_stream
 from src.services.service_providers import (
     session_service,
@@ -97,29 +97,43 @@ task_push_configs = {}
 task_states = {}
 
 
-async def verify_api_key(db: Session, request: Request, x_api_key: str) -> Union[JSONResponse, bool]:
-    """Verifies API key against agent config. Returns True if valid, JSONResponse if error."""
+async def api_key_rejection(
+    db: Session, request: Request, agent_id: Union[uuid.UUID, str], x_api_key: Optional[str]
+) -> Optional[Tuple[int, str]]:
+    """(status, message) when the caller may not use this agent, None when it may.
+
+    Agent bots were already checked against the agent of the path by
+    EvoAuthMiddleware. Everyone else must send that agent's own key.
+    """
+    user_context = getattr(request.state, "user_context", None) or {}
+    if user_context.get("is_agent_bot"):
+        return None
     if not x_api_key:
-        return error_response(
-            request=request,
-            code=map_status_to_error_code(status.HTTP_401_UNAUTHORIZED),
-            message="API key not provided",
-            status_code=status.HTTP_401_UNAUTHORIZED
-        )
+        return status.HTTP_401_UNAUTHORIZED, "API key not provided"
+    try:
+        result = await validate_agent_api_key(db, agent_id, x_api_key)
+    except AgentValidationError as e:
+        logger.error(f"Could not validate the agent API key: {e}")
+        return status.HTTP_503_SERVICE_UNAVAILABLE, "Agent authentication temporarily unavailable"
+    if not result or not result.get("valid"):
+        return status.HTTP_401_UNAUTHORIZED, "Invalid API key"
+    return None
 
-    textQuery = f"SELECT * FROM {Agent.__tablename__} WHERE config->>'api_key' = :api_key LIMIT 1"
-    query = text(textQuery)
-    result = db.execute(query, {"api_key": x_api_key}).first()
 
-    if not result:
-        return error_response(
-            request=request,
-            code=map_status_to_error_code(status.HTTP_401_UNAUTHORIZED),
-            message="Invalid API key",
-            status_code=status.HTTP_401_UNAUTHORIZED
-        )
-    
-    return True
+async def verify_api_key(
+    db: Session, request: Request, agent_id: Union[uuid.UUID, str], x_api_key: Optional[str]
+) -> Optional[JSONResponse]:
+    """Error response when the caller may not use this agent, None when it may."""
+    rejection = await api_key_rejection(db, request, agent_id, x_api_key)
+    if rejection is None:
+        return None
+    status_code, message = rejection
+    return error_response(
+        request=request,
+        code=map_status_to_error_code(status_code),
+        message=message,
+        status_code=status_code,
+    )
 
 
 def jsonrpc_error_response(
@@ -660,12 +674,12 @@ def combine_histories(
         403: {"model": JSONRPCErrorResponse, "description": "Forbidden: JSON-RPC error"},
         404: {"model": JSONRPCErrorResponse, "description": "Agent not found: JSON-RPC error"},
         500: {"model": JSONRPCErrorResponse, "description": "Internal server error: JSON-RPC error"},
+        503: {"model": JSONRPCErrorResponse, "description": "Agent authentication unavailable: JSON-RPC error"},
     })
 async def process_a2a_message(
     agent_id: uuid.UUID,
     request: Request,
     x_api_key: str = Header(None, alias="x-api-key"),
-    _: None = Depends(RequirePermission("ai_a2a_protocol", "execute")),
     db: Session = Depends(get_db),
 ):
     """
@@ -676,17 +690,23 @@ async def process_a2a_message(
     - message/stream: Send a message and stream response
     """
     logger.info(f"🎯 A2A Spec endpoint called for agent {agent_id}")
+
+    # Checked here rather than as a dependency so the refusal is a JSON-RPC
+    # error, and before the body is read, so a denied caller never gets it parsed.
+    try:
+        await permission_service().validate_permission(request, "ai_a2a_protocol", "execute")
+    except HTTPException as e:
+        detail = e.detail if isinstance(e.detail, dict) else None
+        message = (detail or {}).get("message") or (detail or {}).get("error") or str(e.detail)
+        return jsonrpc_error_response(None, -32600, message, e.status_code, data=detail)
+
     request_id = await read_jsonrpc_request_id(request)
 
-    # Verify API key (skip if already validated by middleware for Agent Bots)
-    user_context = getattr(request.state, "user_context", {})
-    is_agent_bot = user_context.get("is_agent_bot", False)
-
-    if not is_agent_bot:
-        # Regular API key validation for non-Agent Bot requests
-        await verify_api_key(db, request, x_api_key)
-    else:
-        logger.info("🤖 Agent Bot authentication already validated by middleware")
+    rejection = await api_key_rejection(db, request, agent_id, x_api_key)
+    if rejection:
+        status_code, message = rejection
+        code = -32603 if status_code == status.HTTP_503_SERVICE_UNAVAILABLE else -32600
+        return jsonrpc_error_response(request_id, code, message, status_code)
 
     # Verify agent exists
     agent = await get_agent(db, agent_id)
@@ -1430,6 +1450,7 @@ async def health_check(
         401: {"model": ErrorResponse, "description": "Unauthorized"},
         404: {"model": ErrorResponse, "description": "Not found"},
         500: {"model": ErrorResponse, "description": "Internal server error"},
+        503: {"model": ErrorResponse, "description": "Agent authentication unavailable"},
     })
 async def list_agent_sessions(
     agent_id: uuid.UUID,
@@ -1443,8 +1464,9 @@ async def list_agent_sessions(
 
     logger.info(f"📋 Listing sessions for agent {agent_id}, external_id: {external_id}")
 
-    # Verify API key
-    await verify_api_key(db, request, x_api_key)
+    auth_error = await verify_api_key(db, request, agent_id, x_api_key)
+    if auth_error:
+        return auth_error
 
     # Verify agent exists
     agent = await get_agent(db, agent_id)
@@ -1492,7 +1514,11 @@ async def list_agent_sessions(
         )
 
 
-@router.get("/{agent_id}/sessions/{session_id}/history")
+@router.get("/{agent_id}/sessions/{session_id}/history",
+    responses={
+        401: {"model": ErrorResponse, "description": "Unauthorized"},
+        503: {"model": ErrorResponse, "description": "Agent authentication unavailable"},
+    })
 async def get_session_history(
     agent_id: uuid.UUID,
     session_id: str,
@@ -1506,8 +1532,9 @@ async def get_session_history(
 
     logger.info(f"📚 Getting history for session {session_id}")
 
-    # Verify API key
-    await verify_api_key(db, request, x_api_key)
+    auth_error = await verify_api_key(db, request, agent_id, x_api_key)
+    if auth_error:
+        return auth_error
 
     # Verify agent exists
     agent = await get_agent(db, agent_id)
@@ -1545,7 +1572,11 @@ async def get_session_history(
         )
 
 
-@router.post("/{agent_id}/conversation/history")
+@router.post("/{agent_id}/conversation/history",
+    responses={
+        401: {"model": ErrorResponse, "description": "Unauthorized"},
+        503: {"model": ErrorResponse, "description": "Agent authentication unavailable"},
+    })
 async def get_conversation_history(
     agent_id: uuid.UUID,
     request: Request,
@@ -1561,8 +1592,9 @@ async def get_conversation_history(
     """
     logger.info(f"📚 A2A Conversation History requested for agent {agent_id}")
 
-    # Verify API key
-    await verify_api_key(db, request, x_api_key)
+    auth_error = await verify_api_key(db, request, agent_id, x_api_key)
+    if auth_error:
+        return auth_error
 
     # Verify agent exists
     agent = await get_agent(db, agent_id)
