@@ -13,9 +13,12 @@ from fastapi.exceptions import HTTPException
 from fastapi.testclient import TestClient
 
 from src.config.settings import settings
+from src.core.exceptions import BaseAPIException
 from src.core.exception_handlers import (
+    base_api_exception_handler,
     generic_exception_handler,
     http_exception_handler,
+    register_exception_handlers,
 )
 
 
@@ -34,10 +37,16 @@ def _app() -> FastAPI:
     async def typed(n: int):
         return {"n": n}
 
-    # Same registration as src/main.py.
-    app.add_exception_handler(HTTPException, http_exception_handler)
-    app.add_exception_handler(Exception, generic_exception_handler)
+    register_exception_handlers(app)
     return app
+
+
+def test_register_installs_every_handler() -> None:
+    app = FastAPI()
+    register_exception_handlers(app)
+    assert app.exception_handlers[HTTPException] is http_exception_handler
+    assert app.exception_handlers[BaseAPIException] is base_api_exception_handler
+    assert app.exception_handlers[Exception] is generic_exception_handler
 
 
 @pytest.fixture

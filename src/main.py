@@ -42,13 +42,7 @@ from src.services.otel_config import setup_otel
 from src.services.permission_service import initialize_permission_service
 from src.middleware.evo_auth import EvoAuthMiddleware
 from src.middleware.tenant_context import TenantContextMiddleware
-from fastapi.exceptions import HTTPException
-from src.core.exceptions import BaseAPIException
-from src.core.exception_handlers import (
-    http_exception_handler,
-    base_api_exception_handler,
-    generic_exception_handler,
-)
+from src.core.exception_handlers import register_exception_handlers
 
 setup_result = setup_otel()
 if setup_result:
@@ -100,10 +94,7 @@ app = FastAPI(
     openapi_url=None,
 )
 
-# Register exception handlers for standardized error responses
-app.add_exception_handler(HTTPException, http_exception_handler)
-app.add_exception_handler(BaseAPIException, base_api_exception_handler)
-app.add_exception_handler(Exception, generic_exception_handler)
+register_exception_handlers(app)
 
 
 # Before EvoAuth on purpose: it must run after EvoAuth inbound.

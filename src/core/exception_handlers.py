@@ -10,7 +10,7 @@
 └──────────────────────────────────────────────────────────────────────────────┘
 """
 
-from fastapi import Request
+from fastapi import FastAPI, Request
 from fastapi.exceptions import HTTPException
 from fastapi.responses import JSONResponse
 from src.config.settings import settings
@@ -120,11 +120,13 @@ async def base_api_exception_handler(request: Request, exc: BaseAPIException) ->
 async def generic_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     """Last-resort handler for any unhandled exception.
 
-    The message is fixed; the exception text stays in the log. The class name
-    is returned only when DEBUG is on, so production bodies do not fingerprint
-    the stack.
+    The message is fixed; the exception text and traceback stay in the server
+    log. The class name is returned only when DEBUG is on, so production bodies
+    do not fingerprint the stack.
     """
-    logger.exception(f"Unhandled exception on {request.method} {request.url.path}: {exc}")
+    # One line only: ServerErrorMiddleware re-raises after this handler, so the
+    # ASGI server logs the traceback.
+    logger.error(f"Unhandled {type(exc).__name__} on {request.method} {request.url.path}")
 
     details = None
     if settings.DEBUG:
@@ -143,3 +145,10 @@ async def generic_exception_handler(request: Request, exc: Exception) -> JSONRes
         details=details,
         status_code=500,
     )
+
+
+def register_exception_handlers(app: FastAPI) -> None:
+    """Install the error handlers of the API on an application."""
+    app.add_exception_handler(HTTPException, http_exception_handler)
+    app.add_exception_handler(BaseAPIException, base_api_exception_handler)
+    app.add_exception_handler(Exception, generic_exception_handler)
