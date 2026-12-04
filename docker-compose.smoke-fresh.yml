@@ -1,10 +1,6 @@
-# Smoke: the image under test (SMOKE_IMAGE) on a clean database.
-#
-# CI sets SMOKE_IMAGE to the image built from the commit; the published :latest
-# is only the default for a manual run. The processor's migration references
-# evo_core_agents, so the core boots first on the same database and creates it,
-# as in the real boot order. Passes when the migrations are applied and /health
-# reports healthy.
+# Smoke: the image under test (SMOKE_IMAGE) on a clean database. CI sets
+# SMOKE_IMAGE to this commit's image. The core boots first because the
+# processor's migration references evo_core_agents, which the core creates.
 
 services:
   postgres:

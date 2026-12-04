@@ -121,7 +121,7 @@ make docker-seed
 
 ```bash
 # Code quality
-make lint        # Verify with flake8
+make lint        # Ruff, same rules as CI
 make format      # Format with black
 
 # Cache management
