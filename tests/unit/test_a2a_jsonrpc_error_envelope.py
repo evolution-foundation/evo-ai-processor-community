@@ -116,6 +116,28 @@ class TestDispatcherErrors:
         body_out = _assert_jsonrpc_error(response, 500, -32603, "req-4")
         assert body_out["error"]["data"]["error"] == "boom"
 
+    def test_handler_exception_text_is_redacted(self) -> None:
+        body = json.dumps({"jsonrpc": "2.0", "id": "req-5", "method": "tasks/get", "params": {"taskId": "t"}}).encode()
+        leak = RuntimeError("GET https://api.example.com/v1?key=AIzaSyA-secret-value failed")
+        with patch.object(a2a_routes, "handle_tasks_get", new=AsyncMock(side_effect=leak)):
+            response = _dispatch(body, agent=_agent())
+        body_out = _assert_jsonrpc_error(response, 500, -32603, "req-5")
+        assert "AIzaSyA-secret-value" not in body_out["error"]["data"]["error"]
+
+
+class TestRequestId:
+    def _method_not_found(self, raw_id: str):
+        body = ('{"jsonrpc": "2.0", "method": "nope", "id": ' + raw_id + "}").encode()
+        return _dispatch(body, agent=_agent())
+
+    def test_invalid_ids_are_answered_with_null(self) -> None:
+        for raw_id in ("NaN", "Infinity", "true", '{"a": 1}', "[1]"):
+            _assert_jsonrpc_error(self._method_not_found(raw_id), 400, -32601, None)
+
+    def test_valid_ids_are_echoed(self) -> None:
+        for raw_id, expected in (('"r-1"', "r-1"), ("7", 7), ("1.5", 1.5), ("null", None)):
+            _assert_jsonrpc_error(self._method_not_found(raw_id), 400, -32601, expected)
+
 
 class TestTasksGetErrors:
     def _call(self, params, request_id="req-get"):
@@ -190,6 +212,6 @@ class TestOpenApiDescribesEnvelope:
             assert ref.endswith("/JSONRPCErrorResponse")
 
         component = schema["components"]["schemas"]["JSONRPCErrorResponse"]
-        assert set(component["required"]) == {"error"}
+        assert set(component["required"]) == {"jsonrpc", "id", "error"}
         assert "error" in component["properties"]
         assert "success" not in component["properties"]

@@ -50,6 +50,7 @@ Features:
 
 import uuid
 import json
+import math
 import base64
 import httpx
 from datetime import datetime
@@ -135,12 +136,19 @@ def jsonrpc_error_response(
 
 
 async def read_jsonrpc_request_id(request: Request) -> Any:
-    """Id of the JSON-RPC request body, or None when the body does not parse to an object."""
+    """Id of the JSON-RPC request body, or None when it is unreadable or not a valid id."""
     try:
         body = await request.json()
     except Exception:
         return None
-    return body.get("id") if isinstance(body, dict) else None
+    request_id = body.get("id") if isinstance(body, dict) else None
+    # JSON-RPC ids are strings, numbers or null. bool is an int subclass, and
+    # NaN/Infinity parse here but cannot be serialized back.
+    if isinstance(request_id, bool):
+        return None
+    if isinstance(request_id, float) and not math.isfinite(request_id):
+        return None
+    return request_id if isinstance(request_id, (str, int, float)) else None
 
 
 def validate_external_sharing_preconditions(agent: Agent, request: Request, request_id: Any) -> Union[JSONResponse, None]:
@@ -755,8 +763,9 @@ async def process_a2a_message(
             -32603,
             "Internal error",
             status.HTTP_500_INTERNAL_SERVER_ERROR,
-            data={"error": str(e)},
+            data={"error": redact_secrets(str(e))},
         )
+
 
 def extract_metadata_from_request(params: Dict[str, Any]) -> Dict[str, Any]:
     """Extract metadata from request according to A2A spec."""
@@ -1988,7 +1997,7 @@ async def handle_tasks_get(
         logger.error(f"❌ tasks/get error: {e}")
         return jsonrpc_error_response(
             request_id, -32603, "Internal error", status.HTTP_500_INTERNAL_SERVER_ERROR,
-            data={"error": str(e)},
+            data={"error": redact_secrets(str(e))},
         )
 
 

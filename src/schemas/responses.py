@@ -10,7 +10,7 @@
 └──────────────────────────────────────────────────────────────────────────────┘
 """
 
-from typing import Any, Optional, Generic, TypeVar, List, Union
+from typing import Any, Literal, Optional, Generic, TypeVar, List, Union
 from pydantic import BaseModel, Field
 from pydantic.generics import GenericModel
 from src.utils.response import MetaInfo, MetaInfoPagination, ErrorInfo, MetaInfoError
@@ -55,8 +55,8 @@ class JSONRPCErrorResponse(BaseModel):
     The frame sits at the top level and carries no processor envelope
     (success/meta). id echoes the request id, or null when it is unreadable.
     """
-    jsonrpc: str = Field("2.0", description="JSON-RPC version")
-    id: Optional[Union[str, int]] = Field(None, description="Request id, or null")
+    jsonrpc: Literal["2.0"] = Field(..., description="JSON-RPC version")
+    id: Optional[Union[str, int, float]] = Field(..., description="Request id, or null")
     error: JSONRPCErrorDetail = Field(..., description="JSON-RPC error object")
 
 
