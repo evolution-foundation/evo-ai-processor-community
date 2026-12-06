@@ -75,8 +75,8 @@ approval, and only admins can merge. `v*` tags cannot be moved or deleted.
 ## Known debt
 
 - **Lint:** `[tool.ruff.lint.per-file-ignores]` in `pyproject.toml`, generated on
-  03/12/2026 from `develop` (d53acc1): 250 issues in 69 files (F401, F541, E402,
-  E712), one entry per file with the rules it already breaks. A new issue of a
+  06/12/2026 for the 1.2 release line (7bd768b): 388 issues in 91 files (F541,
+  F401, E402, F821, E722, F841, F811, E712), one entry per file with the rules it already breaks. A new issue of a
   rule already listed for that file passes; fixing a file and regenerating is how
   the list shrinks. Empty the table, then
   `ruff check --no-cache --output-format json . > ruff.json && python3 ci/ruff-baseline.py ruff.json`
