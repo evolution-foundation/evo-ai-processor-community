@@ -1,0 +1,146 @@
+name: Build Application
+description: >-
+  Builds this commit's image with the same Dockerfile and build args as the
+  publish jobs and boots it on a clean database after the core, so the
+  migrations and the boot of this commit are tested, not an image already
+  published.
+
+inputs:
+  build-args:
+    description: Build args, same as publishing.
+    default: ""
+  no-cache:
+    description: Build from scratch.
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - uses: docker/setup-buildx-action@b5ca514318bd6ebac0fb2aedd5d36ec1b5c232a2 # v3.10.0
+
+    - name: Build the image of this commit
+      uses: docker/build-push-action@14487ce63c7a62a4a324b0bfb37086795e31c6c1 # v6.16.0
+      with:
+        context: .
+        file: ./Dockerfile
+        platforms: linux/amd64
+        load: true
+        tags: evo-processor-smoke:ci
+        build-args: ${{ inputs.build-args }}
+        no-cache: ${{ inputs.no-cache == 'true' }}
+        cache-from: type=gha,scope=linux/amd64
+        cache-to: type=gha,scope=linux/amd64,mode=max
+
+    # The core of the same line: its newest release on release/X.Y (and on pull
+    # requests from or into it), :latest on main, :develop otherwise. A release
+    # push without a core release of its line fails, so no candidate is tested
+    # against another line's core.
+    - name: Pick the core of this line
+      shell: bash
+      run: |
+        set -euo pipefail
+        image=evoapicloud/evo-ai-core-service-community
+        ref=${GITHUB_REF#refs/heads/}
+        for r in "${GITHUB_HEAD_REF:-}" "${GITHUB_BASE_REF:-}"; do
+          [[ "$r" == release/* ]] && ref=$r && break
+        done
+        tag=develop
+        if [ "$ref" = main ]; then
+          tag=latest
+        elif [[ "$ref" =~ ^release/([0-9]+\.[0-9]+)$ ]]; then
+          line=${BASH_REMATCH[1]} esc=${BASH_REMATCH[1]//./\\.}
+          tags=$(git ls-remote --tags --refs "https://github.com/evolution-foundation/evo-ai-core-service-community" "v$line.*" | sed 's|.*refs/tags/||')
+          final=$(grep -E "^v$esc\.[0-9]+$" <<<"$tags" | sort -V | tail -1 || true)
+          rc=$(grep -E "^v$esc\.[0-9]+-rc\.[0-9]+$" <<<"$tags" | sort -V | tail -1 || true)
+          pick=$final
+          if [ -n "$rc" ]; then
+            rc_z=${rc%-rc.*}; rc_z=${rc_z##*.}
+            if [ -z "$final" ] || [ "$rc_z" -gt "${final##*.}" ]; then pick=$rc; fi
+          fi
+          if [ -n "$pick" ]; then
+            tag=${pick#v}
+          elif [ "$GITHUB_EVENT_NAME" = push ]; then
+            echo "::error::the core has no release of line $line yet; merge the core's release/$line first"; exit 1
+          else
+            echo "::warning::the core has no release of line $line yet; booting :develop"
+          fi
+        fi
+        echo "SMOKE_CORE_IMAGE=$image:$tag" >> "$GITHUB_ENV"
+        echo "Core for the smoke: $image:$tag"
+
+    # The processor's migration has a foreign key to evo_core_agents, which the
+    # core's migrations create.
+    - name: Boot the core on a clean database
+      shell: bash
+      env:
+        SMOKE_IMAGE: evo-processor-smoke:ci
+      run: |
+        docker compose -f docker-compose.smoke-fresh.yml up -d evo-core
+        for i in $(seq 1 36); do
+          body=$(curl -fsS http://localhost:15555/ready 2>/dev/null || true)
+          echo "[$i/36] evo-core ready=${body:-none}"
+          if [ "$(echo "$body" | jq -r '.data.status' 2>/dev/null)" = healthy ]; then exit 0; fi
+          sleep 5
+        done
+        echo "::error::evo-core did not report ready in 180s"
+        docker compose -f docker-compose.smoke-fresh.yml logs evo-core 2>&1 | tail -50
+        exit 1
+
+    - name: Boot the processor
+      shell: bash
+      env:
+        SMOKE_IMAGE: evo-processor-smoke:ci
+      run: |
+        docker compose -f docker-compose.smoke-fresh.yml up -d evo-processor
+        for i in $(seq 1 36); do
+          cid=$(docker compose -f docker-compose.smoke-fresh.yml ps -aq evo-processor)
+          state=$(docker inspect --format='{{.State.Status}}' "$cid" 2>/dev/null || echo "starting")
+          body=$(curl -sS http://localhost:18000/health 2>/dev/null || true)
+          echo "[$i/36] evo-processor state=$state health=$(echo "$body" | jq -c '{status, components: [.components[]? | {name, status}]}' 2>/dev/null || echo none)"
+          # The overall status, not a component's: degraded also answers 200.
+          if [ "$(echo "$body" | jq -r '.status' 2>/dev/null)" = healthy ]; then exit 0; fi
+          if [ "$state" = "exited" ] || [ "$state" = "dead" ] || [ "$state" = "restarting" ]; then
+            echo "::error::container crashed (state=$state)"
+            docker compose -f docker-compose.smoke-fresh.yml logs evo-processor 2>&1 | tail -50
+            exit 1
+          fi
+          sleep 5
+        done
+        echo "::error::evo-processor did not report healthy in 180s (last /health: ${body:-none})"
+        exit 1
+
+    - name: Check the migrations
+      shell: bash
+      env:
+        SMOKE_IMAGE: evo-processor-smoke:ci
+      run: |
+        current=$(docker compose -f docker-compose.smoke-fresh.yml exec -T evo-processor alembic current 2>/dev/null) \
+          || { echo "::error::alembic current failed"; exit 1; }
+        echo "alembic current: $current"
+        echo "$current" | grep -q '(head)' || { echo "::error::migrations are not at head"; exit 1; }
+
+    - name: Collect logs
+      if: always()
+      shell: bash
+      env:
+        SMOKE_IMAGE: evo-processor-smoke:ci
+      run: |
+        mkdir -p /tmp/logs
+        echo "commit=$GITHUB_SHA image=$(docker image inspect --format='{{.Id}}' "$SMOKE_IMAGE" 2>/dev/null)" > /tmp/logs/image.txt
+        for s in evo-processor evo-core postgres redis; do
+          docker compose -f docker-compose.smoke-fresh.yml logs "$s" > "/tmp/logs/$s.log" 2>&1
+        done
+
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      if: always()
+      with:
+        name: build-application-logs
+        path: /tmp/logs/
+        retention-days: 7
+
+    - name: Teardown
+      if: always()
+      shell: bash
+      env:
+        SMOKE_IMAGE: evo-processor-smoke:ci
+      run: docker compose -f docker-compose.smoke-fresh.yml down -v

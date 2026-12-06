@@ -1,0 +1,74 @@
+# Smoke: the image under test (SMOKE_IMAGE) on a clean database. CI sets
+# SMOKE_IMAGE to this commit's image. The core boots first because the
+# processor's migration references evo_core_agents, which the core creates.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: evo
+      POSTGRES_PASSWORD: evo
+      POSTGRES_DB: evo_processor_smoke
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U evo -d evo_processor_smoke"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  evo-core:
+    image: ${SMOKE_CORE_IMAGE:-evoapicloud/evo-ai-core-service-community:develop}
+    depends_on:
+      postgres: { condition: service_healthy }
+    # Throwaway values: the database is discarded with the run.
+    environment:
+      PORT: "5555"
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USER: evo
+      DB_PASSWORD: evo
+      DB_NAME: evo_processor_smoke
+      DB_SSLMODE: disable
+      JWT_SECRET_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      JWT_ALGORITHM: HS256
+      ENCRYPTION_KEY: XoQPOBw2FrzjQS11utERG9qO2MsAnXFxlhIns_uUxRk=
+      # Required at boot; nothing in the smoke calls them.
+      EVOLUTION_BASE_URL: http://localhost:3000
+      EVO_AUTH_BASE_URL: http://localhost:3001
+      AI_PROCESSOR_URL: http://evo-processor:8000
+      AI_PROCESSOR_VERSION: v1
+    ports:
+      - "127.0.0.1:15555:5555"
+    # /ready answers 503 until the core is up; it migrates before listening.
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:5555/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 36
+
+  evo-processor:
+    image: ${SMOKE_IMAGE:-evoapicloud/evo-ai-processor-community:latest}
+    depends_on:
+      redis: { condition: service_healthy }
+      evo-core: { condition: service_healthy }
+    # .env.example has every variable the boot reads; only the services change.
+    env_file:
+      - .env.example
+    environment:
+      POSTGRES_CONNECTION_STRING: postgresql://evo:evo@postgres:5432/evo_processor_smoke
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ""
+      CORE_SERVICE_URL: http://evo-core:5555/api/v1
+    ports:
+      # Loopback only: the keys in .env.example are public.
+      - "127.0.0.1:18000:8000"
+    # No `command:`: the image starts as published, with its CMD (alembic
+    # upgrade, seeders, then uvicorn).
