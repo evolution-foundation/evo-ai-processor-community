@@ -46,11 +46,18 @@ services:
       AI_PROCESSOR_VERSION: v1
     ports:
       - "127.0.0.1:15555:5555"
+    # /ready answers 503 until the core is up; it migrates before listening.
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:5555/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 36
 
   evo-processor:
     image: ${SMOKE_IMAGE:-evoapicloud/evo-ai-processor-community:latest}
     depends_on:
       redis: { condition: service_healthy }
+      evo-core: { condition: service_healthy }
     # .env.example has every variable the boot reads; only the services change.
     env_file:
       - .env.example
