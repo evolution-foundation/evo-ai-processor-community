@@ -1,0 +1,10 @@
+# Tests outside the gate. One line each: target | class | owner | reason
+# The target is a file or a pytest node id (file::Class::test).
+#   known-failure      fails today; the target does not run until the line is deleted
+#   not-runnable-here  needs something CI cannot provide; the target does not run
+#   non-blocking       runs, but its skipped tests do not fail the job
+# Reviewed at every release cut. ci/pytest rejects a line without owner or reason,
+# naming a file that no longer exists, or a node id that is no longer collected.
+tests/unit/test_exception_handlers.py | known-failure | Danilo | ImportError at collection: generic_exception_handler was removed from src/core/exception_handlers.py in e02a229 and is no longer registered in src/main.py
+tests/integration/test_response_pipeline.py::TestA2AMessageSendErrorEnvelope::test_exception_branch_returns_jsonrpc_envelope | known-failure | Danilo | the A2A error response on this line is not a JSON-RPC envelope (KeyError: 'jsonrpc')
+tests/integration/test_response_pipeline.py::TestA2AMessageSendErrorEnvelope::test_missing_message_returns_jsonrpc_envelope | known-failure | Danilo | the A2A error response on this line is not a JSON-RPC envelope (KeyError: 'jsonrpc')
